@@ -1,4 +1,5 @@
 const aiService = require("../serivices/aiService");
+const { Book, Image } = require("../models");
 
 const semanticSearch = async (req, res) => {
   try {
@@ -18,9 +19,31 @@ const semanticSearch = async (req, res) => {
       });
     }
 
-    const results = await aiService.searchBooks(query.trim(), limit);
+    const semanticResults = await aiService.searchBooks(query.trim(), limit);
+    const ids = semanticResults?.results?.map((book) => book.book_id) || [];
 
-    return res.status(200).json(results);
+    // 1. Avoid hitting the database if no matches were found
+    if (ids.length === 0) {
+      return [];
+    }
+
+    const books = await Book.findAll({
+      where: { id: ids },
+      attributes: { exclude: ["updatedAt"] },
+      include: [
+        {
+          model: Image,
+          as: "images",
+          attributes: ["id", "url"],
+        },
+      ],
+    });
+
+    // 2. Preserve the semantic relevance order returned by aiService
+    const bookMap = new Map(books.map((book) => [book.id, book]));
+    const orderedBooks = ids.map((id) => bookMap.get(id)).filter(Boolean); // Guards against IDs existing in vector DB but deleted from MySQL
+
+    return res.status(200).json(orderedBooks);
   } catch (error) {
     console.error("Semantic Search Error:", error.message);
 
