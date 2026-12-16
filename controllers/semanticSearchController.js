@@ -1,5 +1,5 @@
 const aiService = require("../serivices/aiService");
-const { Book, Image } = require("../models");
+const { Book, Image, Borrowing } = require("../models");
 
 const semanticSearch = async (req, res) => {
   try {
@@ -36,6 +36,10 @@ const semanticSearch = async (req, res) => {
           as: "images",
           attributes: ["id", "url"],
         },
+        {
+          model: Borrowing,
+          as: "borrowings",
+        },
       ],
     });
 
@@ -43,7 +47,18 @@ const semanticSearch = async (req, res) => {
     const bookMap = new Map(books.map((book) => [book.id, book]));
     const orderedBooks = ids.map((id) => bookMap.get(id)).filter(Boolean); // Guards against IDs existing in vector DB but deleted from MySQL
 
-    return res.status(200).json(orderedBooks);
+    const booksWithBorrowingStatus = orderedBooks.map((book) => {
+      const hasActiveBorrowing = book.borrowings.some(
+        (borrowing) => borrowing.status === true,
+      );
+      const { borrowings, ...bookWithoutBorrowings } = book.toJSON();
+      return {
+        ...bookWithoutBorrowings,
+        activeBorrowings: hasActiveBorrowing,
+      };
+    });
+
+    return res.status(200).json(booksWithBorrowingStatus);
   } catch (error) {
     console.error("Semantic Search Error:", error.message);
 
