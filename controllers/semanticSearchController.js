@@ -1,5 +1,6 @@
 const aiService = require("../serivices/aiService");
 const { Book, Image, Borrowing } = require("../models");
+const mapBooksWithBorrowingStatus = require("../utils/mapBooksWithBorrowingStatus");
 
 const semanticSearch = async (req, res) => {
   try {
@@ -47,16 +48,7 @@ const semanticSearch = async (req, res) => {
     const bookMap = new Map(books.map((book) => [book.id, book]));
     const orderedBooks = ids.map((id) => bookMap.get(id)).filter(Boolean); // Guards against IDs existing in vector DB but deleted from MySQL
 
-    const booksWithBorrowingStatus = orderedBooks.map((book) => {
-      const hasActiveBorrowing = book.borrowings.some(
-        (borrowing) => borrowing.status === true,
-      );
-      const { borrowings, ...bookWithoutBorrowings } = book.toJSON();
-      return {
-        ...bookWithoutBorrowings,
-        activeBorrowings: hasActiveBorrowing,
-      };
-    });
+    const booksWithBorrowingStatus = mapBooksWithBorrowingStatus(orderedBooks);
 
     return res.status(200).json(booksWithBorrowingStatus);
   } catch (error) {

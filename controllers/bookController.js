@@ -1,5 +1,6 @@
 const { Book, Image, Borrowing, Category } = require("../models");
 const { saveFile } = require("../utils/manageFiles");
+const mapBooksWithBorrowingStatus = require("../utils/mapBooksWithBorrowingStatus");
 const { Op, Sequelize } = require("sequelize"); // Ensure Sequelize is imported alongside Op
 
 exports.getBooks = async (req, res) => {
@@ -70,16 +71,7 @@ exports.getBooks = async (req, res) => {
     const totalPages = Math.ceil(totalItems / perPage);
     const books = await Book.findAll(queryOptions);
 
-    const booksWithBorrowingStatus = books.map((book) => {
-      const hasActiveBorrowing = book.borrowings.some(
-        (borrowing) => borrowing.status === true,
-      );
-      const { borrowings, ...bookWithoutBorrowings } = book.toJSON();
-      return {
-        ...bookWithoutBorrowings,
-        activeBorrowings: hasActiveBorrowing,
-      };
-    });
+    const booksWithBorrowingStatus = mapBooksWithBorrowingStatus(books);
 
     res.json({
       status: true,
