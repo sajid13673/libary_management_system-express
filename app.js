@@ -8,6 +8,7 @@ const borrowingRoutes = require('./routes/borrowingRoutes')
 const fineRoutes = require('./routes/fineRoutes')
 const paymentRoutes = require('./routes/paymentRoutes')
 const categoryRoutes = require('./routes/categoryRoutes')
+const semanticSearchRoutes = require('./routes/semanticSearchRoutes')
 const path = require('path');
 const authMiddleware = require('./middlewares/authMiddleware')
 const clearExpiredTokens = require('./utils/clearExpiredTokens') 
@@ -36,6 +37,7 @@ app.use('/api/borrowings', borrowingRoutes);
 app.use('/api/fines', fineRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/categories', categoryRoutes);
+app.use('/api/semantic-search', semanticSearchRoutes);
 
 //Scheduled task to clear the expired blacklisted tokens
 cron.schedule('0 0 * * *', clearExpiredTokens);

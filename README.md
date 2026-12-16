@@ -7,6 +7,9 @@ A robust, secure, and production-ready RESTful API built with **Node.js**, **Exp
 ## 🔗 Related Repositories
 * 🖥️ **Frontend Interface Repository:** [Library Management React CRA Frontend](https://github.com/sajid13673/library_management_system-react-express.git) *(Built with Create React App)*
 
+* 🤖 **Semantic Search Service Repository:** [Library Semantic Search — Python & FastAPI](https://github.com/sajid13673/library-semantic-search.git) *(Built with Create React App)*
+
+
 ---
 
 ## 🚀 System Modules & Core Features
@@ -31,6 +34,16 @@ A robust, secure, and production-ready RESTful API built with **Node.js**, **Exp
 ### 💰 Fine Management & Automation
 * **Automated Penalty Pipelines:** Driven by **Node-Cron** background schedules to inspect return parameters nightly, evaluate late turn-ins, and apply monetary penalties automatically.
 * **Status Updates:** Flags outstanding profiles to lock user borrowing permissions until administrative fine resolutions are settled.
+
+
+### 🤖 AI-Powered Semantic Book Search
+
+- **Natural Language Search:** Allows users to search for books using descriptive queries rather than relying solely on exact keyword or title matches.
+- **Context-Aware Results:** Uses AI-generated text embeddings to understand the meaning and context of search queries and retrieve semantically relevant books.
+- **Vector Similarity Search:** Integrates with a dedicated Python-based AI service using **Sentence Transformers** and **FAISS** to identify relevant books.
+- **Dedicated Search Experience:** Provides a separate AI search interface with animated loading indicators, result displays, and error handling with retry functionality.
+- **Seamless Backend Integration:** Communicates with the existing Node.js/Express backend to retrieve complete book information, including associated images and other details.
+
 
 ---
 
