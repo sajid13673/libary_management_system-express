@@ -1,4 +1,5 @@
 const { Book, Image, Borrowing, Category } = require("../models");
+const { addBookToIndex, updateBookInIndex, deleteBookInIndex } = require("../serivices/aiService");
 const { saveFile } = require("../utils/manageFiles");
 const mapBooksWithBorrowingStatus = require("../utils/mapBooksWithBorrowingStatus");
 const { Op, Sequelize } = require("sequelize"); // Ensure Sequelize is imported alongside Op
@@ -98,7 +99,6 @@ exports.createBook = async (req, res) => {
       const image = await Image.create(savedFile);
       await book.addImage(image);
     }
-    console.log("categories : ", categories);
     if (categories) {
       const categoryIds = Array.isArray(categories)
         ? categories.map(Number)
@@ -107,6 +107,12 @@ exports.createBook = async (req, res) => {
       if (categoryIds.length > 0) {
         await book.setCategories(categoryIds);
       }
+    }
+
+    try {
+      await addBookToIndex(book.id);
+    } catch (error) {
+      console.error("Book created, but semantic indexing failed.");
     }
 
     res
@@ -121,6 +127,13 @@ exports.deleteBook = async (req, res) => {
   try {
     const book = await Book.findByPk(req.params.id);
     book.destroy();
+
+    try {
+      await deleteBookInIndex(book.id);
+    } catch (error) {
+      console.error("Book updated, but semantic indexing failed.");
+    }
+
     res
       .status(200)
       .json({ status: true, message: "Book deleted successfully" });
@@ -193,8 +206,15 @@ exports.updateBook = async (req, res) => {
         );
       }
       const image = await Image.create(savedFile);
-      book.addImage(image);
+      await book.addImage(image);
     }
+
+    try {
+      await updateBookInIndex(book.id);
+    } catch (error) {
+      console.error("Book updated, but semantic indexing failed.");
+    }
+
     res
       .status(200)
       .json({ status: true, message: "Book updated successfully" });
