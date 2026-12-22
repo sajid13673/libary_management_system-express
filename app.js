@@ -16,6 +16,7 @@ const cron = require('node-cron');
 const updateFines = require('./utils/updateFines')
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
+const { startBookIndexWorker } = require('./workers/boodIndexWorker');
 const port =process.env.PORT ;
 
 app.use(express.json());
@@ -55,3 +56,4 @@ sequelize.sync()
     console.error('Unable to connect to the database:', err);
   });
 
+startBookIndexWorker();

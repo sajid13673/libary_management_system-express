@@ -1,8 +1,10 @@
-const { Book, Image, Borrowing, Category } = require("../models");
+const { Book, Image, Borrowing, Category, BookIndexEvent, } = require("../models");
 const { addBookToIndex, updateBookInIndex, deleteBookInIndex } = require("../serivices/aiService");
 const { saveFile } = require("../utils/manageFiles");
 const mapBooksWithBorrowingStatus = require("../utils/mapBooksWithBorrowingStatus");
-const { Op, Sequelize } = require("sequelize"); // Ensure Sequelize is imported alongside Op
+const { Op, Sequelize } = require("sequelize");
+const { sequelize } = require("../models");
+const { createBookIndexEvent } = require("../serivices/bookIndexEventService");
 
 exports.getBooks = async (req, res) => {
   try {
@@ -88,38 +90,50 @@ exports.getBooks = async (req, res) => {
 };
 
 exports.createBook = async (req, res) => {
+  const transaction = await sequelize.transaction();
+
   try {
     const file = req.file;
     const { categories, ...bookData } = req.body;
 
-    const book = await Book.create(bookData);
+    const book = await Book.create(bookData, { transaction });
+
     if (file) {
       const originalname = file.originalname;
       const savedFile = await saveFile(file.path, originalname, "books");
-      const image = await Image.create(savedFile);
-      await book.addImage(image);
+
+      const image = await Image.create(savedFile, { transaction });
+
+      await book.addImage(image, { transaction });
     }
+
     if (categories) {
       const categoryIds = Array.isArray(categories)
         ? categories.map(Number)
         : String(categories).split(",").filter(Boolean).map(Number);
 
       if (categoryIds.length > 0) {
-        await book.setCategories(categoryIds);
+        await book.setCategories(categoryIds, { transaction });
       }
     }
 
-    try {
-      await addBookToIndex(book.id);
-    } catch (error) {
-      console.error("Book created, but semantic indexing failed.");
-    }
+    // Create semantic indexing event
+    await createBookIndexEvent(book.id, "CREATE", transaction);
 
-    res
-      .status(201)
-      .json({ status: true, message: "Book created successfully" });
+    await transaction.commit();
+
+    return res.status(201).json({
+      status: true,
+      message: "Book created successfully",
+    });
+
   } catch (err) {
-    res.status(400).json({ status: false, message: err.message });
+    await transaction.rollback();
+
+    return res.status(400).json({
+      status: false,
+      message: err.message,
+    });
   }
 };
 
