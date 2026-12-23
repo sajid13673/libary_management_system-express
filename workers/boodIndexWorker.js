@@ -1,10 +1,5 @@
-const {
-  sequelize,
-  Book,
-  BookIndexEvent,
-} = require("../models");
+const { sequelize, Book, BookIndexEvent } = require("../models");
 const { addBookToIndex, deleteBookInIndex } = require("../serivices/aiService");
-
 
 let isProcessing = false;
 
@@ -29,7 +24,7 @@ const processBookIndexEvent = async () => {
             status: "PROCESSING",
             attempts: event.attempts + 1,
           },
-          { transaction }
+          { transaction },
         );
       }
     });
@@ -59,8 +54,10 @@ const processBookIndexEvent = async () => {
     console.error("Book index worker error:", error.message);
 
     if (event) {
+      const MAX_ATTEMPTS = 4;
+
       await event.update({
-        status: "FAILED",
+        status: event.attempts >= MAX_ATTEMPTS ? "FAILED" : "PENDING",
         lastError: error.message,
       });
     }
