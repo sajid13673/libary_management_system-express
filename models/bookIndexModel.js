@@ -17,19 +17,14 @@ module.exports = (sequelize, DataTypes) => {
       },
 
       eventType: {
-        type: DataTypes.ENUM('CREATE', 'UPDATE', 'DELETE'),
+        type: DataTypes.ENUM("CREATE", "UPDATE", "DELETE"),
         allowNull: false,
       },
 
       status: {
-        type: DataTypes.ENUM(
-          'PENDING',
-          'PROCESSING',
-          'COMPLETED',
-          'FAILED'
-        ),
+        type: DataTypes.ENUM("PENDING", "PROCESSING", "COMPLETED", "FAILED"),
         allowNull: false,
-        defaultValue: 'PENDING',
+        defaultValue: "PENDING",
       },
 
       attempts: {
@@ -42,12 +37,17 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.TEXT,
         allowNull: true,
       },
+      nextAttemptAt: {
+        type: DataTypes.DATE,
+        allowNull: false,
+        defaultValue: DataTypes.NOW,
+      },
     },
     {
       sequelize,
-      modelName: 'BookIndexEvent',
-      tableName: 'bookindexevents',
-    }
+      modelName: "BookIndexEvent",
+      tableName: "bookindexevents",
+    },
   );
 
   return BookIndexEvent;
