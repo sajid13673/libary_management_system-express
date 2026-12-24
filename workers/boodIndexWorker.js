@@ -1,4 +1,10 @@
-const { sequelize, Book, BookIndexEvent } = require("../models");
+const {
+  sequelize,
+  Book,
+  BookIndexEvent,
+  Sequelize,
+} = require("../models");
+const { Op } = Sequelize;
 const { addBookToIndex, deleteBookInIndex } = require("../serivices/aiService");
 
 let isProcessing = false;
@@ -12,6 +18,9 @@ const processBookIndexEvent = async () => {
       event = await BookIndexEvent.findOne({
         where: {
           status: "PENDING",
+          nextAttemptAt: {
+            [Op.lte]: new Date(),
+          },
         },
         order: [["createdAt", "ASC"]],
         transaction,
@@ -56,8 +65,17 @@ const processBookIndexEvent = async () => {
     if (event) {
       const MAX_ATTEMPTS = 4;
 
+      const retryDelays = [5000, 15000, 30000];
+
+      const isFinalAttempt = event.attempts >= MAX_ATTEMPTS;
+
+      const nextAttemptAt = isFinalAttempt
+        ? null
+        : new Date(Date.now() + retryDelays[event.attempts - 1]);
+
       await event.update({
-        status: event.attempts >= MAX_ATTEMPTS ? "FAILED" : "PENDING",
+        status: isFinalAttempt ? "FAILED" : "PENDING",
+        nextAttemptAt: nextAttemptAt || new Date(),
         lastError: error.message,
       });
     }
