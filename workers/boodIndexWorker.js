@@ -1,9 +1,4 @@
-const {
-  sequelize,
-  Book,
-  BookIndexEvent,
-  Sequelize,
-} = require("../models");
+const { sequelize, Book, BookIndexEvent, Sequelize } = require("../models");
 const { Op } = Sequelize;
 const { addBookToIndex, deleteBookInIndex } = require("../serivices/aiService");
 
@@ -32,6 +27,7 @@ const processBookIndexEvent = async () => {
           {
             status: "PROCESSING",
             attempts: event.attempts + 1,
+            processingStartedAt: new Date(),
           },
           { transaction },
         );
@@ -56,6 +52,7 @@ const processBookIndexEvent = async () => {
     await event.update({
       status: "COMPLETED",
       lastError: null,
+      processingStartedAt: null,
     });
 
     console.log(`Book index event ${event.id} completed.`);
@@ -77,6 +74,7 @@ const processBookIndexEvent = async () => {
         status: isFinalAttempt ? "FAILED" : "PENDING",
         nextAttemptAt: nextAttemptAt || new Date(),
         lastError: error.message,
+        processingStartedAt: null,
       });
     }
   }
@@ -90,7 +88,10 @@ const startBookIndexWorker = () => {
     isProcessing = true;
 
     try {
+      await recoverStaleEvents();
       await processBookIndexEvent();
+    } catch (error) {
+      console.error("Worker execution error:", error.message);
     } finally {
       isProcessing = false;
     }
@@ -101,4 +102,38 @@ const startBookIndexWorker = () => {
 
 module.exports = {
   startBookIndexWorker,
+};
+
+const recoverStaleEvents = async () => {
+  const staleTime = new Date(Date.now() - 2 * 60 * 1000);
+
+  const staleEvents = await BookIndexEvent.findAll({
+    where: {
+      status: "PROCESSING",
+      processingStartedAt: {
+        [Op.lt]: staleTime,
+      },
+    },
+  });
+
+  for (const event of staleEvents) {
+    const MAX_ATTEMPTS = 4;
+
+    const isFinalAttempt = event.attempts >= MAX_ATTEMPTS;
+
+    const retryDelays = [5000, 15000, 30000];
+
+    const nextAttemptAt = isFinalAttempt
+      ? null
+      : new Date(Date.now() + retryDelays[event.attempts - 1]);
+
+    await event.update({
+      status: isFinalAttempt ? "FAILED" : "PENDING",
+      nextAttemptAt: nextAttemptAt || new Date(),
+      processingStartedAt: null,
+      lastError: "Recovered stale processing event.",
+    });
+
+    console.log(`Recovered stale event: ${event.id}`);
+  }
 };
