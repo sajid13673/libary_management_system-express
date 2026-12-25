@@ -108,33 +108,43 @@ module.exports = {
 const recoverStaleEvents = async () => {
   const staleTime = new Date(Date.now() - 2 * 60 * 1000);
 
-  const staleEvents = await BookIndexEvent.findAll({
-    where: {
-      status: "PROCESSING",
-      processingStartedAt: {
-        [Op.lt]: staleTime,
+  await sequelize.transaction(async (transaction) => {
+    const staleEvents = await BookIndexEvent.findAll({
+      where: {
+        status: "PROCESSING",
+        processingStartedAt: {
+          [Op.lt]: staleTime,
+        },
       },
-    },
-  });
-
-  for (const event of staleEvents) {
-    const MAX_ATTEMPTS = 4;
-
-    const isFinalAttempt = event.attempts >= MAX_ATTEMPTS;
-
-    const retryDelays = [5000, 15000, 30000];
-
-    const nextAttemptAt = isFinalAttempt
-      ? null
-      : new Date(Date.now() + retryDelays[event.attempts - 1]);
-
-    await event.update({
-      status: isFinalAttempt ? "FAILED" : "PENDING",
-      nextAttemptAt: nextAttemptAt || new Date(),
-      processingStartedAt: null,
-      lastError: "Recovered stale processing event.",
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+      skipLocked: true,
     });
 
-    console.log(`Recovered stale event: ${event.id}`);
-  }
+    for (const event of staleEvents) {
+      const MAX_ATTEMPTS = 4;
+
+      const isFinalAttempt = event.attempts >= MAX_ATTEMPTS;
+
+      const retryDelays = [5000, 15000, 30000];
+
+      const nextAttemptAt = isFinalAttempt
+        ? null
+        : new Date(
+            Date.now() + retryDelays[event.attempts - 1]
+          );
+
+      await event.update(
+        {
+          status: isFinalAttempt ? "FAILED" : "PENDING",
+          nextAttemptAt: nextAttemptAt || new Date(),
+          processingStartedAt: null,
+          lastError: "Recovered stale processing event.",
+        },
+        { transaction }
+      );
+
+      console.log(`Recovered stale event: ${event.id}`);
+    }
+  });
 };
