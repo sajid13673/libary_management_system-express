@@ -20,6 +20,7 @@ const processBookIndexEvent = async () => {
         order: [["createdAt", "ASC"]],
         transaction,
         lock: transaction.LOCK.UPDATE,
+        // skipLocked: true,
       });
 
       if (event) {
