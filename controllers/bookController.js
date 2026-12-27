@@ -1,5 +1,9 @@
-const { Book, Image, Borrowing, Category, BookIndexEvent, } = require("../models");
-const { addBookToIndex, updateBookInIndex, deleteBookInIndex } = require("../serivices/aiService");
+const {
+  Book,
+  Image,
+  Borrowing,
+  Category,
+} = require("../models");
 const { saveFile } = require("../utils/manageFiles");
 const mapBooksWithBorrowingStatus = require("../utils/mapBooksWithBorrowingStatus");
 const { Op, Sequelize } = require("sequelize");
@@ -126,7 +130,6 @@ exports.createBook = async (req, res) => {
       status: true,
       message: "Book created successfully",
     });
-
   } catch (err) {
     await transaction.rollback();
 
@@ -138,20 +141,30 @@ exports.createBook = async (req, res) => {
 };
 
 exports.deleteBook = async (req, res) => {
-  try {
-    const book = await Book.findByPk(req.params.id);
-    book.destroy();
+  const transaction = await sequelize.transaction();
 
-    try {
-      await deleteBookInIndex(book.id);
-    } catch (error) {
-      console.error("Book updated, but semantic indexing failed.");
+  try {
+    // 1. Optional: Pass { transaction } here too if you want the read locked/isolated
+    const book = await Book.findByPk(req.params.id, { transaction });
+
+    if (!book) {
+      await transaction.rollback();
+      return res.status(404).json({ message: "Book not found" });
     }
+
+    // 2. Pass the transaction into the instance's destroy method and await it
+    await book.destroy({ transaction });
+
+    await createBookIndexEvent(book.id, "DELETE", transaction);
+
+    // 3. Commit the transaction
+    await transaction.commit();
 
     res
       .status(200)
       .json({ status: true, message: "Book deleted successfully" });
   } catch (err) {
+    await transaction.rollback();
     res.status(500).json({ status: false, message: err.message });
   }
 };
@@ -175,6 +188,8 @@ exports.getBookById = async (req, res) => {
   }
 };
 exports.updateBook = async (req, res) => {
+  const transaction = await sequelize.transaction();
+
   try {
     const { categories, ...bookData } = req.body;
 
@@ -189,6 +204,7 @@ exports.updateBook = async (req, res) => {
           as: "categories",
         },
       ],
+      transaction,
     });
 
     if (!book) {
@@ -196,43 +212,42 @@ exports.updateBook = async (req, res) => {
       return;
     }
 
-    await book.update(bookData);
+    await book.update(bookData, { transaction });
 
     if (categories !== undefined) {
       const categoryIds = Array.isArray(categories)
         ? categories.map(Number)
         : String(categories).split(",").filter(Boolean).map(Number);
 
-      await book.setCategories(categoryIds);
+      await book.setCategories(categoryIds, { transaction });
     }
 
     if (req.file) {
       const originalname = req.file.originalname;
       const savedFile = await saveFile(req.file.path, originalname, "books");
       const images = book.images;
-      console.log(images);
 
       if (images) {
         await Promise.all(
           images.map(async (image) => {
-            await image.destroy();
+            await image.destroy({ transaction });
           }),
         );
       }
-      const image = await Image.create(savedFile);
-      await book.addImage(image);
+      const image = await Image.create(savedFile, { transaction });
+      await book.addImage(image, { transaction });
     }
 
-    try {
-      await updateBookInIndex(book.id);
-    } catch (error) {
-      console.error("Book updated, but semantic indexing failed.");
-    }
+    await createBookIndexEvent(book.id, "UPDATE", transaction);
+
+    // 3. Commit the transaction
+    await transaction.commit();
 
     res
       .status(200)
       .json({ status: true, message: "Book updated successfully" });
   } catch (err) {
+    await transaction.rollback();
     res.status(500).json({ status: false, message: err });
   }
 };
