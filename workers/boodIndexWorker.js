@@ -3,6 +3,8 @@ const { Op } = Sequelize;
 const { addBookToIndex, deleteBookInIndex } = require("../serivices/aiService");
 
 let isProcessing = false;
+let isShuttingDown = false;
+let workerInterval = null;
 
 const processBookIndexEvent = async () => {
   let event;
@@ -98,8 +100,15 @@ const processBookIndexEvent = async () => {
 
 // Prevent overlapping executions in this worker process
 const startBookIndexWorker = () => {
-  setInterval(async () => {
-    if (isProcessing) return;
+  if (workerInterval) {
+    console.log("Book index worker is already running.");
+    return;
+  }
+
+  isShuttingDown = false;
+
+  workerInterval = setInterval(async () => {
+    if (isProcessing || isShuttingDown) return;
 
     isProcessing = true;
 
@@ -116,8 +125,28 @@ const startBookIndexWorker = () => {
   console.log("Book index worker started.");
 };
 
+const stopBookIndexWorker = async () => {
+  console.log("Stopping book index worker...");
+
+  isShuttingDown = true;
+
+  if (workerInterval) {
+    clearInterval(workerInterval);
+    workerInterval = null;
+  }
+
+  // Wait for the current event to finish
+  while (isProcessing) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+
+  console.log("Book index worker stopped.");
+};
+
 module.exports = {
   startBookIndexWorker,
+  stopBookIndexWorker,
+
 };
 
 const recoverStaleEvents = async () => {
