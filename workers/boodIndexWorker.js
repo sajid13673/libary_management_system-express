@@ -10,20 +10,35 @@ const processBookIndexEvent = async () => {
   try {
     // Claim the oldest pending event
     await sequelize.transaction(async (transaction) => {
-      event = await BookIndexEvent.findOne({
-        where: {
-          status: "PENDING",
-          nextAttemptAt: {
-            [Op.lte]: new Date(),
-          },
+      const events = await sequelize.query(
+        `
+          SELECT e.id
+          FROM bookindexevents e
+          WHERE e.status = 'PENDING'
+            AND e.nextAttemptAt <= NOW()
+            AND NOT EXISTS (
+              SELECT 1
+              FROM bookindexevents previous
+              WHERE previous.bookId = e.bookId
+                AND previous.id < e.id
+                AND previous.status IN ('PENDING', 'PROCESSING')
+            )
+          ORDER BY e.id ASC
+          LIMIT 1
+          FOR UPDATE SKIP LOCKED
+          `,
+        {
+          type: Sequelize.QueryTypes.SELECT,
+          transaction,
         },
-        order: [["createdAt", "ASC"]],
-        transaction,
-        lock: transaction.LOCK.UPDATE,
-        // skipLocked: true,
-      });
+      );
 
-      if (event) {
+      if (events.length > 0) {
+        event = await BookIndexEvent.findByPk(events[0].id, {
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+
         await event.update(
           {
             status: "PROCESSING",
