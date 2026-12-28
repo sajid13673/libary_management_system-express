@@ -65,22 +65,38 @@ sequelize.sync()
 let isShuttingDown = false;
 
 const shutdown = async (signal) => {
-  console.log(`${signal} received. Starting graceful shutdown...`);
-
   if (isShuttingDown) return;
 
   isShuttingDown = true;
 
+  console.log(`${signal} received. Starting graceful shutdown...`);
+
+  const shutdownTimer = setTimeout(() => {
+    console.error("Graceful shutdown timed out. Forcing application exit.");
+    process.exit(1);
+  }, 30000);
+
   try {
     await stopBookIndexWorker();
 
-    server.close(async () => {
+    server.close(async (error) => {
+      if (error) {
+        console.error("Error closing HTTP server:", error);
+        process.exit(1);
+      }
+
       console.log("HTTP server closed.");
 
-      await sequelize.close();
+      try {
+        await sequelize.close();
+        console.log("Database connection closed.");
 
-      console.log("Database connection closed.");
-      process.exit(0);
+        clearTimeout(shutdownTimer);
+        process.exit(0);
+      } catch (error) {
+        console.error("Error closing database connection:", error);
+        process.exit(1);
+      }
     });
 
   } catch (error) {
