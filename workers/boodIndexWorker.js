@@ -88,12 +88,19 @@ const processBookIndexEvent = async () => {
         ? null
         : new Date(Date.now() + retryDelays[event.attempts - 1]);
 
-      await event.update({
-        status: isFinalAttempt ? "FAILED" : "PENDING",
-        nextAttemptAt: nextAttemptAt || new Date(),
-        lastError: error.message,
-        processingStartedAt: null,
-      });
+      try {
+        await event.update({
+          status: isFinalAttempt ? "FAILED" : "PENDING",
+          nextAttemptAt: nextAttemptAt || new Date(),
+          lastError: error.message,
+          processingStartedAt: null,
+        });
+      } catch (updateError) {
+        console.error(
+          `Failed to update indexing event ${event.id}:`,
+          updateError.message,
+        );
+      }
     }
   }
 };
