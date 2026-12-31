@@ -16,6 +16,7 @@ const cron = require('node-cron');
 const updateFines = require('./utils/updateFines')
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
+const { startBookIndexWorker, stopBookIndexWorker } = require('./workers/boodIndexWorker');
 const port =process.env.PORT ;
 
 app.use(express.json());
@@ -44,14 +45,65 @@ cron.schedule('0 0 * * *', clearExpiredTokens);
 //Scheduled task to update Fines every day at 12.05
 cron.schedule('5 0 * * *', updateFines);
 
+let server;
+
 sequelize.sync()
   .then(() => {
     console.log('Database synced');
-    app.listen(port, () => {
+
+    server = app.listen(port, () => {
       console.log(`Server is running on http://localhost:${port}`);
+
+      startBookIndexWorker();
     });
   })
   .catch(err => {
     console.error('Unable to connect to the database:', err);
+    process.exit(1);
   });
 
+let isShuttingDown = false;
+
+const shutdown = async (signal) => {
+  if (isShuttingDown) return;
+
+  isShuttingDown = true;
+
+  console.log(`${signal} received. Starting graceful shutdown...`);
+
+  const shutdownTimer = setTimeout(() => {
+    console.error("Graceful shutdown timed out. Forcing application exit.");
+    process.exit(1);
+  }, 30000);
+
+  try {
+    await stopBookIndexWorker();
+
+    server.close(async (error) => {
+      if (error) {
+        console.error("Error closing HTTP server:", error);
+        process.exit(1);
+      }
+
+      console.log("HTTP server closed.");
+
+      try {
+        await sequelize.close();
+        console.log("Database connection closed.");
+
+        clearTimeout(shutdownTimer);
+        process.exit(0);
+      } catch (error) {
+        console.error("Error closing database connection:", error);
+        process.exit(1);
+      }
+    });
+
+  } catch (error) {
+    console.error("Error during shutdown:", error);
+    process.exit(1);
+  }
+};
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
