@@ -157,14 +157,13 @@ module.exports = {
 };
 
 const recoverStaleEvents = async () => {
-  const staleTime = new Date(Date.now() - 2 * 60 * 1000);
 
   await sequelize.transaction(async (transaction) => {
     const staleEvents = await BookIndexEvent.findAll({
       where: {
         status: "PROCESSING",
         processingStartedAt: {
-          [Op.lt]: staleTime,
+          [Op.lt]: sequelize.literal("DATE_SUB(NOW(), INTERVAL 2 MINUTE)"),
         },
       },
       transaction,
